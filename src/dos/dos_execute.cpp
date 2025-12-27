@@ -19,6 +19,7 @@
 
 #include <string.h>
 #include <ctype.h>
+#include <set>
 
 #include "dosbox.h"
 #include "logging.h"
@@ -449,12 +450,22 @@ bool DOS_Execute(const char* name, PhysPt block_pt, uint8_t flags) {
 		if (flags==OVERLAY) relocate=block.overlay.relocation;
 		else relocate=loadseg;
 		pos=head.reloctable;DOS_SeekFile(fhandle,&pos,0);
+        std::set<std::string> uniqueSegments;
 		for (i=0;i<head.relocations;i++) {
 			readsize=4;DOS_ReadFile(fhandle,(uint8_t *)&relocpt,&readsize);
 			relocpt=host_readd((HostPt)&relocpt);		//Endianize
-			PhysPt address=PhysMake(RealSeg(relocpt)+loadseg,RealOff(relocpt));
-			mem_writew(address,mem_readw(address)+relocate);
+            PhysPt address=PhysMake(RealSeg(relocpt)+loadseg,RealOff(relocpt));
+            uint16_t originalSegment = mem_readw(address);
+            uint16_t relocatedSegment = originalSegment + relocate;
+            std::stringstream ss;
+            ss << std::hex << originalSegment << " => " << std::hex << relocatedSegment;
+            uniqueSegments.insert(ss.str());
+			mem_writew(address,relocatedSegment);
 		}
+        LOG_MSG("Relocations: ");
+        for (const auto& segment : uniqueSegments) {
+            LOG_MSG("%s", segment.c_str());
+        }
 	}
 	delete[] loadbuf;
 	DOS_CloseFile(fhandle);
